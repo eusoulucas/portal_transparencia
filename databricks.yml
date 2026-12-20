@@ -14,7 +14,8 @@ artifacts:
   radar_wheel:
     type: whl
     path: .
-    build: uv build --wheel
+    # --link-mode copy: em pastas sincronizadas (OneDrive) o Windows recusa os hardlinks do cache do uv.
+    build: uv build --wheel --link-mode copy
     # Acrescenta um carimbo de data/hora à versão do wheel a cada deploy:
     # sem isso, o serverless pode reaproveitar um wheel antigo com o mesmo número de versão.
     dynamic_version: true
@@ -45,13 +46,3 @@ targets:
     permissions:
       - user_name: ${workspace.current_user.userName}
         level: CAN_MANAGE
-    # Dados de produção: `bundle destroy` não apaga o schema nem os arquivos baixados.
-    resources:
-      schemas:
-        radar:
-          lifecycle:
-            prevent_destroy: true
-      volumes:
-        landing:
-          lifecycle:
-            prevent_destroy: true

@@ -2,8 +2,8 @@
 # Lê os arquivos do volume de landing gravados pelas tarefas de ingestão do job radar_diario.
 resources:
   pipelines:
-    radar:
-      name: radar
+    radar_pipeline:
+      name: radar_pipeline
       catalog: ${var.catalog}
       schema: ${resources.schemas.radar.name}
       serverless: true

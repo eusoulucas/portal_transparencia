@@ -1,0 +1,14 @@
+# Volume de landing: arquivos brutos baixados das fontes pelas tarefas de ingestão.
+# prevent_destroy: um `bundle destroy` não apaga horas de download (remova antes, se quiser apagar).
+resources:
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.radar.name}
+      name: landing
+      volume_type: MANAGED
+      lifecycle:
+        prevent_destroy: true
+      comment: >-
+        Zona de pouso: JSON Lines do PNCP e da CGU e CSV da Receita Federal (ISO-8859-1).
+        Arquivos _controle/*.json marcam cada lote concluído.

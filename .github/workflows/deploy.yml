@@ -1,0 +1,45 @@
+# Deploy de produção a cada push na main (ou manual, em Actions > Deploy > Run workflow).
+#
+# Desligado até você configurar no repositório (Settings > Secrets and variables > Actions):
+#   variável  DATABRICKS_ENABLED = true
+#   variável  EMAIL_ALERTAS      = e-mail que recebe as falhas do job e do pipeline
+#   secrets   DATABRICKS_CLIENT_ID e DATABRICKS_CLIENT_SECRET (service principal com OAuth M2M,
+#             com permissão no catálogo e no workspace)
+# Recomendado: criar o environment "producao" com aprovação obrigatória (Settings > Environments).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.DATABRICKS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: producao
+    env:
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      BUNDLE_VAR_email_alertas: ${{ vars.EMAIL_ALERTAS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - name: Testes antes de publicar
+        run: |
+          uv sync --locked --extra dev
+          uv run pytest
+      - uses: databricks/setup-cli@main
+      - name: Validar
+        run: databricks bundle validate --strict -t prod
+      - name: Publicar
+        run: databricks bundle deploy -t prod --auto-approve

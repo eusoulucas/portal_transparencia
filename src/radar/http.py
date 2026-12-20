@@ -11,6 +11,7 @@ import logging
 import os
 import random
 import re
+import threading
 import time
 from collections.abc import Callable
 from email.utils import parsedate_to_datetime
@@ -61,6 +62,49 @@ def _retry_after(resp: requests.Response) -> float | None:
 ERROS_DE_REDE = (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError)
 
 
+class Limitador:
+    """Limita a taxa de requisições a uma fonte, somando todas as threads, e se adapta a HTTP 429.
+
+    Depois de um 429, `frear` faz todas as threads esperarem e dobra o intervalo entre requisições;
+    cada resposta boa (`sucesso`) o reduz aos poucos, até voltar à taxa configurada.
+    """
+
+    def __init__(
+        self,
+        por_segundo: float,
+        *,
+        minimo_por_segundo: float = 0.1,
+        relogio: Callable[[], float] = time.monotonic,
+        dormir: Callable[[float], None] = time.sleep,
+    ):
+        if por_segundo <= 0 or minimo_por_segundo <= 0:
+            raise ValueError("as taxas precisam ser positivas")
+        self.intervalo_base = 1.0 / por_segundo
+        self.intervalo_maximo = max(self.intervalo_base, 1.0 / minimo_por_segundo)
+        self.intervalo = self.intervalo_base
+        self._proximo = 0.0
+        self._trava = threading.Lock()
+        self._relogio = relogio
+        self._dormir = dormir
+
+    def aguardar(self) -> None:
+        with self._trava:
+            agora = self._relogio()
+            espera = self._proximo - agora
+            self._proximo = max(agora, self._proximo) + self.intervalo
+        if espera > 0:
+            self._dormir(espera)
+
+    def sucesso(self) -> None:
+        with self._trava:
+            self.intervalo = max(self.intervalo_base, self.intervalo * 0.95)
+
+    def frear(self, segundos: float) -> None:
+        with self._trava:
+            self.intervalo = min(self.intervalo_maximo, self.intervalo * 2)
+            self._proximo = max(self._proximo, self._relogio() + segundos)
+
+
 def requisitar(
     sessao: requests.Session,
     metodo: str,
@@ -69,6 +113,8 @@ def requisitar(
     ausentes: tuple[int, ...] = (),
     tentativas: int = 6,
     espera_base: float = 3.0,
+    espera_429: float = 15.0,
+    limitador: Limitador | None = None,
     timeout: tuple[float, float] = TIMEOUT_PADRAO,
     dormir: Callable[[float], None] = time.sleep,
     **kwargs,
@@ -78,26 +124,34 @@ def requisitar(
     Devolve a resposta (2xx/3xx), ou None quando o status está em `ausentes`
     (por exemplo 204 sem conteúdo, ou 403/404 de arquivo ainda não publicado).
     Levanta ErroHTTP para outros 4xx e quando as tentativas se esgotam.
+    Em HTTP 429 a espera começa em `espera_429` e, com um `limitador`, vale para todas as threads.
     """
     motivo = ""
     for tentativa in range(1, tentativas + 1):
+        if limitador is not None:
+            limitador.aguardar()
         try:
             resp = sessao.request(metodo, url, timeout=timeout, **kwargs)
         except ERROS_DE_REDE as erro:
             motivo = f"{type(erro).__name__}: {str(erro)[:200]}"
         else:
-            if resp.status_code in ausentes:
-                resp.close()
-                return None
-            if resp.status_code < 400:
+            status = resp.status_code
+            if status in ausentes or status < 400:
+                if limitador is not None:
+                    limitador.sucesso()
+                if status in ausentes:
+                    resp.close()
+                    return None
                 return resp
-            if resp.status_code != 429 and resp.status_code < 500:
-                raise ErroHTTP(f"HTTP {resp.status_code} em {metodo} {url}: {resp.text[:300]}", resp.status_code)
-            motivo = f"HTTP {resp.status_code}"
+            if status != 429 and status < 500:
+                raise ErroHTTP(f"HTTP {status} em {metodo} {url}: {resp.text[:300]}", status)
+            motivo = f"HTTP {status}"
             espera_pedida = _retry_after(resp)
             resp.close()
             if tentativa < tentativas:
-                espera = espera_pedida or _espera(tentativa, espera_base)
+                espera = espera_pedida or _espera(tentativa, espera_429 if status == 429 else espera_base)
+                if status == 429 and limitador is not None:
+                    limitador.frear(espera)
                 log.warning("%s em %s; tentativa %d/%d, nova em %.0fs", motivo, url, tentativa, tentativas, espera)
                 dormir(espera)
             continue
@@ -142,8 +196,15 @@ def baixar(
         cabecalhos = {"Range": f"bytes={ja_baixado}-"} if ja_baixado else {}
         try:
             resp = requisitar(
-                sessao, "GET", url, ausentes=ausentes + (416,), stream=True, headers=cabecalhos,
-                tentativas=3, dormir=dormir, **kwargs,
+                sessao,
+                "GET",
+                url,
+                ausentes=ausentes + (416,),
+                stream=True,
+                headers=cabecalhos,
+                tentativas=3,
+                dormir=dormir,
+                **kwargs,
             )
             if resp is None:
                 if ja_baixado:  # 416: o .part já estava completo

@@ -1,16 +1,16 @@
 # Orquestração diária: ingestão das três fontes em paralelo e, em seguida, o pipeline.
 #
-# Carga histórica (backfill), por exemplo 12 meses de contratos do PNCP:
-#   databricks bundle run radar_diario --params data_inicio=2025-12-01,data_fim=2026-11-30
-# Teste rápido da Receita com poucos arquivos:
-#   databricks bundle run radar_diario --params cnpj_arquivos=Cnaes,Municipios,Simples,Empresas1,Estabelecimentos1
+# Carga histórica (backfill) em blocos de até 3 meses (cada tarefa tem limite de 6 horas):
+#   databricks bundle run radar_diario --params data_inicio=2026-09-01,data_fim=2026-11-30
+# Teste rápido da Receita com poucos arquivos (na CLI, separe a lista com '+': a vírgula separa os parâmetros):
+#   databricks bundle run radar_diario --params cnpj_arquivos=Cnaes+Municipios+Simples+Empresas1+Estabelecimentos1
 resources:
   jobs:
     radar_diario:
       name: radar_diario
       description: >-
         Baixa PNCP (contratações e contratos atualizados), CGU (empenhos, pagamentos e sanções) e,
-        quando a Receita publica um mês novo, a base de CNPJ; depois atualiza o pipeline radar.
+        quando a Receita publica um mês novo, a base de CNPJ; depois atualiza o radar_pipeline.
       tags:
         aidevkit_project: ai-dev-kit
         produto: radar
@@ -41,6 +41,8 @@ resources:
           default: ""
         - name: cnpj_arquivos
           default: ""
+        - name: cnpj_forcar
+          default: "false"
 
       environments:
         - environment_key: radar
@@ -98,7 +100,7 @@ resources:
               volume: ${resources.volumes.landing.name}
               cnpj_mes: "{{job.parameters.cnpj_mes}}"
               cnpj_arquivos: "{{job.parameters.cnpj_arquivos}}"
-              forcar: "{{job.parameters.forcar}}"
+              cnpj_forcar: "{{job.parameters.cnpj_forcar}}"
           max_retries: 1
           min_retry_interval_millis: 600000
           timeout_seconds: 21600
@@ -112,4 +114,4 @@ resources:
           # Se uma fonte falhar, as outras seguem para o pipeline; o job fica como falho e alerta.
           run_if: AT_LEAST_ONE_SUCCESS
           pipeline_task:
-            pipeline_id: ${resources.pipelines.radar.id}
+            pipeline_id: ${resources.pipelines.radar_pipeline.id}

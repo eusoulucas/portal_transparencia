@@ -4,9 +4,9 @@ Convenções:
 - dados:     <landing>/<fonte>/<conjunto>/<particao>=<valor>/<arquivo>.(jsonl|csv)
 - controle:  <landing>/<fonte>/_controle/<conjunto>/<versao>.json  (um por lote concluído)
 
-Arquivos são gravados com nome temporário (`.tmp-*`, ignorado pelo Auto Loader, que
-só lê *.jsonl e *.csv) e renomeados ao final: o pipeline nunca vê um arquivo pela metade.
-O pipeline usa os arquivos de controle para saber quais lotes estão completos.
+Arquivos são gravados com nome temporário oculto (`.tmp-*`: o Spark e o Auto Loader ignoram
+nomes iniciados por ponto, e o pipeline só lê *.jsonl e *.csv) e renomeados ao final: o pipeline
+nunca vê um arquivo pela metade. Os arquivos de controle dizem quais lotes estão completos.
 """
 
 from __future__ import annotations
@@ -34,8 +34,9 @@ def caminho_landing(catalogo: str, schema: str, volume: str) -> str:
 
 
 def gravar_atomico(destino: str, escrever: Callable[[BinaryIO], None]) -> None:
-    os.makedirs(os.path.dirname(destino), exist_ok=True)
-    temporario = f"{destino}.tmp-{uuid.uuid4().hex[:8]}"
+    pasta, nome = os.path.split(destino)
+    os.makedirs(pasta, exist_ok=True)
+    temporario = os.path.join(pasta, f".tmp-{uuid.uuid4().hex[:8]}-{nome}")
     try:
         with open(temporario, "wb") as arquivo:
             escrever(arquivo)

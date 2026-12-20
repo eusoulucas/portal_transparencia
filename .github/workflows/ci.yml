@@ -1,0 +1,45 @@
+# Lint, formatação e testes em todo PR e push; validação do bundle quando o Databricks está configurado.
+#
+# Para validar o bundle no CI, configure no repositório (Settings > Secrets and variables > Actions):
+#   variável  DATABRICKS_ENABLED = true
+#   secrets   DATABRICKS_CLIENT_ID e DATABRICKS_CLIENT_SECRET (service principal com OAuth M2M)
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - name: Dependências
+        run: uv sync --locked --extra dev
+      - name: Lint
+        run: uv run ruff check src tests
+      - name: Formatação
+        run: uv run ruff format --check src tests
+      - name: Testes
+        run: uv run pytest
+
+  bundle:
+    if: vars.DATABRICKS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validar bundle (dev e prod)
+        run: |
+          databricks bundle validate --strict -t dev
+          databricks bundle validate --strict -t prod

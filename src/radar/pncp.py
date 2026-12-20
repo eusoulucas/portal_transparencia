@@ -7,7 +7,8 @@ suspensões, revogações, homologações e retificações, e não só publicaç
 
 Limites observados (dez/2026): tamanhoPagina de 10 a 50 em contratações e de 10 a 500
 em contratos; `codigoModalidadeContratacao` é obrigatório em contratações; dias sem
-registros podem responder HTTP 204; timeouts esporádicos (tratados em http.requisitar).
+registros podem responder HTTP 204; timeouts esporádicos e HTTP 429 (limite de requisições)
+com 4 consultas em paralelo. Por isso todas as threads dividem um Limitador de taxa.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from . import armazenamento as arm
-from .http import criar_sessao, requisitar
+from .http import Limitador, criar_sessao, requisitar
 
 log = logging.getLogger(__name__)
 
@@ -58,15 +59,24 @@ ENDPOINTS = {
 }
 
 
-def paginas(sessao, endpoint: Endpoint, dia: date, modalidade: int | None = None) -> Iterator[tuple[int, list[dict]]]:
+def paginas(
+    sessao, endpoint: Endpoint, dia: date, modalidade: int | None = None, limitador: Limitador | None = None
+) -> Iterator[tuple[int, list[dict]]]:
     """Percorre as páginas de um dia (e modalidade) até a última; gera (número da página, registros)."""
     params = {"dataInicial": f"{dia:%Y%m%d}", "dataFinal": f"{dia:%Y%m%d}", "tamanhoPagina": endpoint.tamanho_pagina}
     if modalidade is not None:
         params["codigoModalidadeContratacao"] = modalidade
     pagina = 1
     while True:
-        resp = requisitar(sessao, "GET", f"{BASE_URL}/{endpoint.caminho}", params={**params, "pagina": pagina},
-                          ausentes=(204,))
+        resp = requisitar(
+            sessao,
+            "GET",
+            f"{BASE_URL}/{endpoint.caminho}",
+            params={**params, "pagina": pagina},
+            ausentes=(204,),
+            tentativas=8,
+            limitador=limitador,
+        )
         if resp is None or not resp.content.strip():
             return
         corpo = resp.json()
@@ -98,11 +108,11 @@ def _sessao():
     return _local.sessao
 
 
-def _extrair_unidade(landing: str, unidade: Unidade, execucao: str) -> int:
+def _extrair_unidade(landing: str, unidade: Unidade, execucao: str, limitador: Limitador | None = None) -> int:
     pasta = f"{landing}/{FONTE}/{unidade.endpoint.nome}/dia={unidade.dia.isoformat()}"
     prefixo = f"m{unidade.modalidade:02d}-" if unidade.modalidade is not None else ""
     total = 0
-    for pagina, registros in paginas(_sessao(), unidade.endpoint, unidade.dia, unidade.modalidade):
+    for pagina, registros in paginas(_sessao(), unidade.endpoint, unidade.dia, unidade.modalidade, limitador):
         extraido_em = arm.agora_utc()
         linhas = (
             {**registro, "_dia_ref": unidade.dia.isoformat(), "_extraido_em": extraido_em, "_execucao": execucao}
@@ -121,6 +131,7 @@ def extrair(
     reextrair: set[date] | frozenset = frozenset(),
     forcar: bool = False,
     paralelismo: int = 4,
+    requisicoes_por_segundo: float = 2.0,
 ) -> dict:
     """Extrai os dias pedidos e grava um JSONL por página no volume de landing.
 
@@ -128,8 +139,10 @@ def extrair(
     `reextrair` (os dias mais recentes, que ainda podem receber atualizações) ou com `forcar`.
     Falhas em algumas consultas não impedem as demais; ao final, se houve falha, levanta erro
     para a tarefa do job ser marcada como falha (e tentada de novo), sem marcar o dia como concluído.
+    `requisicoes_por_segundo` vale para todas as threads juntas e cai sozinho quando o PNCP responde 429.
     """
     execucao = arm.id_execucao()
+    limitador = Limitador(requisicoes_por_segundo)
     escolhidos = [ENDPOINTS[nome] for nome in (endpoints or list(ENDPOINTS))]
     mods = modalidades or list(MODALIDADES)
 
@@ -141,14 +154,14 @@ def extrair(
             if concluido and not forcar and dia not in reextrair:
                 pulados.append(f"{endpoint.nome}/{dia}")
                 continue
-            for modalidade in (mods if endpoint.por_modalidade else [None]):
+            for modalidade in mods if endpoint.por_modalidade else [None]:
                 unidades.append(Unidade(endpoint, dia, modalidade))
 
     log.info("PNCP: %d consultas planejadas, %d dias já concluídos pulados", len(unidades), len(pulados))
     contagem: dict[tuple[str, date], int] = {}
     falhas: dict[tuple[str, date], list[str]] = {}
     with ThreadPoolExecutor(max_workers=max(1, paralelismo)) as executor:
-        futuros = {executor.submit(_extrair_unidade, landing, u, execucao): u for u in unidades}
+        futuros = {executor.submit(_extrair_unidade, landing, u, execucao, limitador): u for u in unidades}
         for futuro in as_completed(futuros):
             u = futuros[futuro]
             chave = (u.endpoint.nome, u.dia)
@@ -165,8 +178,13 @@ def extrair(
             chave = (endpoint.nome, dia)
             planejado = any(u.endpoint is endpoint and u.dia == dia for u in unidades)
             if planejado and chave not in falhas:
-                arm.marcar_concluido(landing, FONTE, endpoint.nome, dia.isoformat(),
-                                     {"registros": contagem.get(chave, 0), "execucao": execucao})
+                arm.marcar_concluido(
+                    landing,
+                    FONTE,
+                    endpoint.nome,
+                    dia.isoformat(),
+                    {"registros": contagem.get(chave, 0), "execucao": execucao},
+                )
 
     resumo = {
         "fonte": FONTE,
