@@ -1,0 +1,20 @@
+# Schema do projeto e volume de landing (arquivos brutos baixados das fontes).
+# Em produção, prevent_destroy (databricks.yml) impede que um `bundle destroy` apague os dados.
+resources:
+  schemas:
+    radar:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: >-
+        Radar de leads a partir de dados abertos: PNCP (licitações e contratos), CGU (despesas
+        federais e sanções) e Receita Federal (CNPJ). Camadas bronze_*, silver_* e gold_*.
+
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.radar.name}
+      name: landing
+      volume_type: MANAGED
+      comment: >-
+        Zona de pouso: JSON do PNCP, CSV da CGU (UTF-8, cabeçalho normalizado) e CSV da Receita
+        Federal (ISO-8859-1). Arquivos _controle/*.json marcam cada lote concluído.

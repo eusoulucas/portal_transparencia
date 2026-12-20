@@ -1,0 +1,19 @@
+# Ambiente local
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Build do wheel (o bundle gera a cada deploy)
+build/
+dist/
+
+# Estado local do Databricks Asset Bundle (inclui variable-overrides.json)
+.databricks/
+
+# Arquivos temporários de testes manuais
+*.zip
+*.part
+scratch/

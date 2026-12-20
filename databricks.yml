@@ -1,0 +1,57 @@
+# Radar — plataforma de leads a partir de dados abertos (Declarative Automation Bundle)
+#
+#   databricks bundle validate --strict          # confere a configuração
+#   databricks bundle deploy                     # publica no alvo dev (padrão)
+#   databricks bundle run radar_diario           # roda ingestão + pipeline
+#   databricks bundle deploy -t prod             # produção (via GitHub Actions, ver .github/workflows)
+bundle:
+  name: radar
+
+include:
+  - resources/*.yml
+
+artifacts:
+  radar_wheel:
+    type: whl
+    path: .
+    build: uv build --wheel
+    # Acrescenta um carimbo de data/hora à versão do wheel a cada deploy:
+    # sem isso, o serverless pode reaproveitar um wheel antigo com o mesmo número de versão.
+    dynamic_version: true
+
+variables:
+  catalog:
+    description: Catálogo do Unity Catalog onde ficam schema, volume e tabelas.
+    default: workspace
+  schema:
+    description: Schema do projeto (em dev o bundle acrescenta o prefixo dev_<usuário>_).
+    default: radar
+  email_alertas:
+    description: Quem recebe os alertas de falha do job e do pipeline.
+    default: ${workspace.current_user.userName}
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-60594e3b-4b40.cloud.databricks.com
+
+  prod:
+    mode: production
+    workspace:
+      host: https://dbc-60594e3b-4b40.cloud.databricks.com
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    permissions:
+      - user_name: ${workspace.current_user.userName}
+        level: CAN_MANAGE
+    # Dados de produção: `bundle destroy` não apaga o schema nem os arquivos baixados.
+    resources:
+      schemas:
+        radar:
+          lifecycle:
+            prevent_destroy: true
+      volumes:
+        landing:
+          lifecycle:
+            prevent_destroy: true

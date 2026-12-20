@@ -1,0 +1,115 @@
+# Orquestração diária: ingestão das três fontes em paralelo e, em seguida, o pipeline.
+#
+# Carga histórica (backfill), por exemplo 12 meses de contratos do PNCP:
+#   databricks bundle run radar_diario --params data_inicio=2025-12-01,data_fim=2026-11-30
+# Teste rápido da Receita com poucos arquivos:
+#   databricks bundle run radar_diario --params cnpj_arquivos=Cnaes,Municipios,Simples,Empresas1,Estabelecimentos1
+resources:
+  jobs:
+    radar_diario:
+      name: radar_diario
+      description: >-
+        Baixa PNCP (contratações e contratos atualizados), CGU (empenhos, pagamentos e sanções) e,
+        quando a Receita publica um mês novo, a base de CNPJ; depois atualiza o pipeline radar.
+      tags:
+        aidevkit_project: ai-dev-kit
+        produto: radar
+      # STANDARD: carga noturna sem prazo apertado; custa menos que PERFORMANCE_OPTIMIZED.
+      performance_target: STANDARD
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      timeout_seconds: 43200
+      email_notifications:
+        on_failure:
+          - ${var.email_alertas}
+      schedule:
+        quartz_cron_expression: "0 30 6 * * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: UNPAUSED
+
+      parameters:
+        - name: dias
+          default: "2"
+        - name: data_inicio
+          default: ""
+        - name: data_fim
+          default: ""
+        - name: forcar
+          default: "false"
+        - name: cnpj_mes
+          default: ""
+        - name: cnpj_arquivos
+          default: ""
+
+      environments:
+        - environment_key: radar
+          spec:
+            environment_version: "4"
+            dependencies:
+              - ../dist/*.whl
+
+      tasks:
+        - task_key: ingestao_pncp
+          description: Contratações e contratos incluídos ou alterados no PNCP, dia a dia.
+          environment_key: radar
+          python_wheel_task:
+            package_name: radar
+            entry_point: radar-pncp
+            named_parameters:
+              catalogo: ${var.catalog}
+              schema: ${resources.schemas.radar.name}
+              volume: ${resources.volumes.landing.name}
+              dias: "{{job.parameters.dias}}"
+              data_inicio: "{{job.parameters.data_inicio}}"
+              data_fim: "{{job.parameters.data_fim}}"
+              forcar: "{{job.parameters.forcar}}"
+          max_retries: 1
+          min_retry_interval_millis: 600000
+          timeout_seconds: 21600
+
+        - task_key: ingestao_cgu
+          description: Empenhos e pagamentos federais (arquivos diários) e cadastros de sanções CEIS/CNEP.
+          environment_key: radar
+          python_wheel_task:
+            package_name: radar
+            entry_point: radar-cgu
+            named_parameters:
+              catalogo: ${var.catalog}
+              schema: ${resources.schemas.radar.name}
+              volume: ${resources.volumes.landing.name}
+              dias: "{{job.parameters.dias}}"
+              data_inicio: "{{job.parameters.data_inicio}}"
+              data_fim: "{{job.parameters.data_fim}}"
+              forcar: "{{job.parameters.forcar}}"
+          max_retries: 1
+          min_retry_interval_millis: 600000
+          timeout_seconds: 10800
+
+        - task_key: ingestao_receita
+          description: Base de CNPJ da Receita Federal (só baixa quando há um mês novo publicado).
+          environment_key: radar
+          python_wheel_task:
+            package_name: radar
+            entry_point: radar-receita
+            named_parameters:
+              catalogo: ${var.catalog}
+              schema: ${resources.schemas.radar.name}
+              volume: ${resources.volumes.landing.name}
+              cnpj_mes: "{{job.parameters.cnpj_mes}}"
+              cnpj_arquivos: "{{job.parameters.cnpj_arquivos}}"
+              forcar: "{{job.parameters.forcar}}"
+          max_retries: 1
+          min_retry_interval_millis: 600000
+          timeout_seconds: 21600
+
+        - task_key: pipeline_radar
+          description: Atualiza bronze, silver e gold com o que as ingestões trouxeram.
+          depends_on:
+            - task_key: ingestao_pncp
+            - task_key: ingestao_cgu
+            - task_key: ingestao_receita
+          # Se uma fonte falhar, as outras seguem para o pipeline; o job fica como falho e alerta.
+          run_if: AT_LEAST_ONE_SUCCESS
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.radar.id}

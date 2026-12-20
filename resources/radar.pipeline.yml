@@ -1,0 +1,30 @@
+# Pipeline Lakeflow (Spark Declarative Pipelines): bronze → silver → gold.
+# Lê os arquivos do volume de landing gravados pelas tarefas de ingestão do job radar_diario.
+resources:
+  pipelines:
+    radar:
+      name: radar
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.radar.name}
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      # A pasta raiz entra no sys.path: os arquivos de transformação importam o pacote `comum`.
+      root_path: ../src/pipelines/radar
+      libraries:
+        - glob:
+            include: ../src/pipelines/radar/transformations/**
+      configuration:
+        radar.landing: /Volumes/${var.catalog}/${resources.schemas.radar.name}/${resources.volumes.landing.name}
+        # current_date()/current_timestamp() no horário de Brasília (prazos de licitação, vigências).
+        spark.sql.session.timeZone: America/Sao_Paulo
+      notifications:
+        - email_recipients:
+            - ${var.email_alertas}
+          alerts:
+            - on-update-failure
+            - on-update-fatal-failure
+            - on-flow-failure
+      tags:
+        aidevkit_project: ai-dev-kit
+        produto: radar
