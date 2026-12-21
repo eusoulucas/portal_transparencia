@@ -12,7 +12,7 @@ Os dois saem das mesmas tabelas gold deste repositório.
 ## Por que começar por quem vende ao governo
 
 - **Muitos clientes possíveis.** Todo mês milhares de empresas, a maioria pequenas, assinam contratos com
-  prefeituras, estados e a União. A própria `gold_fornecedores_governo` lista essas empresas.
+  prefeituras, estados e a União. A própria `gold.fornecedores_governo` lista essas empresas.
 - **Dor diária, com prazo.** Os editais saem todo dia, de milhares de órgãos. No pregão para bens comuns são só
   8 dias úteis entre a publicação e as propostas (Lei 14.133, art. 55). Perder o edital é perder a venda.
   Hoje as empresas pagam alguém para garimpar portais ou assinam serviços de alerta.
@@ -25,15 +25,15 @@ Os dois saem das mesmas tabelas gold deste repositório.
 ## Diferenciais
 
 1. **Contratos a vencer.** Quem fornece hoje, quanto vale e quando vence: o vendedor se prepara antes do edital
-   sair (`gold_leads_contratos_a_vencer`). Serviços de alerta comuns só mostram o edital depois de publicado.
-2. **Inteligência de concorrência.** Quem ganha, de quais órgãos e por quanto (`gold_fornecedores_governo`). Com o
+   sair (`gold.leads_contratos_a_vencer`). Serviços de alerta comuns só mostram o edital depois de publicado.
+2. **Inteligência de concorrência.** Quem ganha, de quais órgãos e por quanto (`gold.fornecedores_governo`). Com o
    próximo passo do roadmap (resultados por item), também o preço praticado.
-3. **Risco.** Sanções vigentes de concorrentes, parceiros e subcontratados (`gold_sancoes_vigentes`).
+3. **Risco.** Sanções vigentes de concorrentes, parceiros e subcontratados (`gold.sancoes_vigentes`).
 4. **Relevância.** Alertas por segmento, UF, esfera e faixa de valor. Depois, também por CNAE e histórico de vitórias.
 
 ## Segundo motor: feed de sinais (DaaS)
 
-| Quem compra | Sinais (`gold_sinais`) | Para quê |
+| Quem compra | Sinais (`gold.sinais`) | Para quê |
 |---|---|---|
 | Bancos e fintechs de crédito para empresas, FIDCs | `CONTRATO_ASSINADO`, `EMPENHO_FEDERAL`, `PAGAMENTO_FEDERAL` | Capital de giro e antecipação de recebíveis de contratos públicos |
 | Seguradoras e corretoras de garantia | `CONTRATO_ASSINADO`; resultados de licitação (roadmap) | Seguro-garantia e garantia de proposta |
@@ -41,7 +41,7 @@ Os dois saem das mesmas tabelas gold deste repositório.
 | Compliance e crédito | `SANCAO_VIGENTE` | Due diligence de fornecedores e clientes |
 
 A entrega é por Delta Sharing (o cliente lê na ferramenta dele), por API ou por arquivo, com contrato anual.
-`gold_tipos_de_sinal` descreve cada sinal, e `id_sinal` permite entregar só o que é novo.
+`gold.tipos_de_sinal` descreve cada sinal, e `id_sinal` permite entregar só o que é novo.
 
 ## Hipóteses de preço (para testar, não são dados de mercado)
 
@@ -57,22 +57,22 @@ fixá-los.
 
 ## Como chegar aos clientes
 
-1. **Lista de prospecção própria.** `gold_fornecedores_governo` já é a lista de clientes ideais, com segmento,
+1. **Lista de prospecção própria.** `gold.fornecedores_governo` já é a lista de clientes ideais, com segmento,
    UF, porte e volume de contratos.
 2. **Relatório grátis como isca.** Por e-mail: editais abertos no segmento e UF do prospect e os contratos dos
    concorrentes que vencem nos próximos meses.
 3. **Páginas públicas para busca no Google.** Por exemplo, "licitações abertas de {segmento} em {UF}",
    geradas das tabelas gold e atualizadas todo dia.
 4. **Parcerias** com assessorias de licitação e contadores, que usam a ferramenta ou revendem.
-5. **DaaS** por venda direta a 5 ou 10 contas, com uma amostra real de `gold_sinais` na primeira reunião.
+5. **DaaS** por venda direta a 5 ou 10 contas, com uma amostra real de `gold.sinais` na primeira reunião.
 
 ## Validação em 30 dias
 
-- **Semana 1:** 15 a 20 entrevistas com fornecedores tirados da `gold_fornecedores_governo`, variando segmento
+- **Semana 1:** 15 a 20 entrevistas com fornecedores tirados da `gold.fornecedores_governo`, variando segmento
   e porte. Pergunte como acham editais hoje, quanto pagam e quantos editais perderam no último trimestre.
 - **Semana 2:** landing page com os planos e lista de espera; relatório grátis para 100 prospects. Meça
   respostas e cliques nos planos.
-- **Semana 3:** 5 conversas com fintechs, seguradoras ou contabilidades, mostrando dados reais de `gold_sinais`.
+- **Semana 3:** 5 conversas com fintechs, seguradoras ou contabilidades, mostrando dados reais de `gold.sinais`.
 - **Semana 4:** beta pago com desconto de fundador. Meta: 10 clientes pagantes ou 2 cartas de intenção de DaaS.
 
 Se menos de 3% dos prospects responderem ao relatório grátis, mude o segmento ou a proposta antes de construir
@@ -87,7 +87,7 @@ o app.
 - **App web multi-cliente fora do Databricks** (por exemplo, Next.js ou FastAPI, com login próprio). O
   Databricks Apps exige login de usuários do workspace: serve para backoffice e demonstrações, não para
   clientes externos.
-- **Alertas:** uma tarefa diária cruza `gold_oportunidades` com o perfil de cada cliente e envia e-mail (depois,
+- **Alertas:** uma tarefa diária cruza `gold.oportunidades` com o perfil de cada cliente e envia e-mail (depois,
   WhatsApp).
 - **DaaS:** Delta Sharing aberto e exportações.
 - **Custo:** o job roda em serverless no modo STANDARD, e a base da Receita só é reprocessada quando sai um mês novo.

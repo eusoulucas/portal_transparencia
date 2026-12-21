@@ -4,6 +4,7 @@ LGPD: linhas cujo favorecido é pessoa física (diárias, bolsas, auxílios) nã
 o produto trata de empresas. 'OUTRO' cobre unidades gestoras e códigos especiais da CGU.
 """
 
+from comum.catalogo import bronze, silver
 from comum.texto import campo, data_br, decimal_br, documento, limpo, tipo_pessoa
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
@@ -43,7 +44,7 @@ def _favorecido():
 def cgu_empenhos_tipados():
     tipo, favorecido = _favorecido()
     return (
-        spark.readStream.table("bronze_cgu_despesas_empenho")
+        spark.readStream.table(bronze("cgu_despesas_empenho"))
         .where(tipo != "PF")
         .select(
             campo("codigo_empenho").alias("codigo_empenho"),
@@ -63,11 +64,11 @@ def cgu_empenhos_tipados():
 
 
 dp.create_streaming_table(
-    name="silver_cgu_empenhos",
+    name=silver("cgu_empenhos"),
     comment="Empenhos do governo federal (reserva de orçamento para um fornecedor) — sinal antecipado de pagamento.",
 )
 dp.create_auto_cdc_flow(
-    target="silver_cgu_empenhos",
+    target=silver("cgu_empenhos"),
     source="cgu_empenhos_tipados",
     keys=["codigo_empenho"],
     sequence_by="_ingerido_em",
@@ -80,7 +81,7 @@ dp.create_auto_cdc_flow(
 def cgu_pagamentos_tipados():
     tipo, favorecido = _favorecido()
     return (
-        spark.readStream.table("bronze_cgu_despesas_pagamento")
+        spark.readStream.table(bronze("cgu_despesas_pagamento"))
         .where(tipo != "PF")
         .select(
             campo("codigo_pagamento").alias("codigo_pagamento"),
@@ -99,11 +100,11 @@ def cgu_pagamentos_tipados():
 
 
 dp.create_streaming_table(
-    name="silver_cgu_pagamentos",
+    name=silver("cgu_pagamentos"),
     comment="Pagamentos do governo federal a empresas e outros entes (pessoas físicas excluídas).",
 )
 dp.create_auto_cdc_flow(
-    target="silver_cgu_pagamentos",
+    target=silver("cgu_pagamentos"),
     source="cgu_pagamentos_tipados",
     keys=["codigo_pagamento"],
     sequence_by="_ingerido_em",

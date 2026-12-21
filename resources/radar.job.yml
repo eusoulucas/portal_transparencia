@@ -60,7 +60,7 @@ resources:
             entry_point: radar-pncp
             named_parameters:
               catalogo: ${var.catalog}
-              schema: ${resources.schemas.radar.name}
+              schema: ${resources.schemas.bronze.name}
               volume: ${resources.volumes.landing.name}
               dias: "{{job.parameters.dias}}"
               data_inicio: "{{job.parameters.data_inicio}}"
@@ -78,7 +78,7 @@ resources:
             entry_point: radar-cgu
             named_parameters:
               catalogo: ${var.catalog}
-              schema: ${resources.schemas.radar.name}
+              schema: ${resources.schemas.bronze.name}
               volume: ${resources.volumes.landing.name}
               dias: "{{job.parameters.dias}}"
               data_inicio: "{{job.parameters.data_inicio}}"
@@ -96,7 +96,7 @@ resources:
             entry_point: radar-receita
             named_parameters:
               catalogo: ${var.catalog}
-              schema: ${resources.schemas.radar.name}
+              schema: ${resources.schemas.bronze.name}
               volume: ${resources.volumes.landing.name}
               cnpj_mes: "{{job.parameters.cnpj_mes}}"
               cnpj_arquivos: "{{job.parameters.cnpj_arquivos}}"

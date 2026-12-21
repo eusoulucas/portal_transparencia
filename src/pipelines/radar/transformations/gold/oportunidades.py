@@ -1,5 +1,6 @@
 """Gold: licitações com propostas abertas e contratos perto de vencer — o feed diário do radar B2G."""
 
+from comum.catalogo import PROPRIEDADES_TABELA, esquema, gold, silver
 from comum.dominios import (
     MODALIDADE_INEXIGIBILIDADE,
     SITUACAO_DIVULGADA,
@@ -13,7 +14,9 @@ from pyspark.sql import functions as F
 
 
 @dp.materialized_view(
-    name="gold_oportunidades",
+    name=gold("oportunidades"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("oportunidades"),
     comment="Licitações com recebimento de propostas aberto agora, de todas as esferas (PNCP): prazo, valor "
     "estimado, segmento e link do edital. Inexigibilidades (sem disputa) ficam de fora.",
     cluster_by=["uf", "segmento_principal"],
@@ -22,7 +25,7 @@ from pyspark.sql import functions as F
 def gold_oportunidades():
     agora = F.localtimestamp()  # horário de Brasília: o pipeline usa spark.sql.session.timeZone=America/Sao_Paulo
     return (
-        spark.read.table("silver_pncp_contratacoes")
+        spark.read.table(silver("pncp_contratacoes"))
         .where(
             (F.col("situacao_id") == SITUACAO_DIVULGADA)
             & (F.col("data_encerramento_proposta") >= agora)
@@ -59,7 +62,9 @@ def gold_oportunidades():
 
 
 @dp.materialized_view(
-    name="gold_leads_contratos_a_vencer",
+    name=gold("leads_contratos_a_vencer"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("leads_contratos_a_vencer"),
     comment="Contratos de fornecimento (≥ R$ 10 mil) que vencem nos próximos 180 dias: o órgão terá de prorrogar "
     "ou licitar de novo. Para concorrentes, é a hora de preparar proposta; para o fornecedor atual, "
     "renovação e garantia.",
@@ -68,7 +73,7 @@ def gold_oportunidades():
 def gold_leads_contratos_a_vencer():
     dias = F.col("dias_para_vencer")
     return (
-        spark.read.table("gold_contratos")
+        spark.read.table(gold("contratos"))
         .where(
             dias.between(0, 180) & (F.col("valor_global") >= 10_000) & coluna_fornecimento(F.col("tipo_contrato_id"))
         )

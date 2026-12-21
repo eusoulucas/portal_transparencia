@@ -1,5 +1,6 @@
 """Gold: cadastro atual das empresas ativas, já com descrições — a dimensão central do produto."""
 
+from comum.catalogo import PROPRIEDADES_TABELA, esquema, gold, silver
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 
@@ -10,7 +11,9 @@ CPF_NA_RAZAO_SOCIAL = r"\s*\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"
 
 
 @dp.materialized_view(
-    name="gold_empresas",
+    name=gold("empresas"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("empresas"),
     comment="Estabelecimentos ativos na Receita Federal com razão social, porte, Simples/MEI, CNAE e endereço. "
     "contato_pessoa_fisica=true (MEI ou empresário individual): e-mail e telefone são da pessoa e não "
     "devem ser expostos em listas de leads sem base legal (ver docs/lgpd.md).",
@@ -20,19 +23,19 @@ CPF_NA_RAZAO_SOCIAL = r"\s*\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"
 @dp.expect("tem_razao_social", "razao_social IS NOT NULL")
 def gold_empresas():
     estabelecimentos = (
-        spark.read.table("silver_cnpj_estabelecimentos").where(
+        spark.read.table(silver("cnpj_estabelecimentos")).where(
             F.col("__END_AT").isNull() & (F.col("situacao_cadastral") == "02")
         )  # 02 = ATIVA
     )
-    empresas = spark.read.table("silver_cnpj_empresas")
-    simples = spark.read.table("silver_cnpj_simples")
-    cnaes = spark.read.table("silver_cnpj_cnaes").select(
+    empresas = spark.read.table(silver("cnpj_empresas"))
+    simples = spark.read.table(silver("cnpj_simples"))
+    cnaes = spark.read.table(silver("cnpj_cnaes")).select(
         F.col("codigo").alias("cnae_principal"), F.col("descricao").alias("cnae_principal_descricao")
     )
-    naturezas = spark.read.table("silver_cnpj_naturezas").select(
+    naturezas = spark.read.table(silver("cnpj_naturezas")).select(
         F.col("codigo").alias("natureza_juridica"), F.col("descricao").alias("natureza_juridica_descricao")
     )
-    municipios = spark.read.table("silver_cnpj_municipios").select(
+    municipios = spark.read.table(silver("cnpj_municipios")).select(
         F.col("codigo").alias("municipio_codigo"), F.col("descricao").alias("municipio")
     )
     portes = spark.createDataFrame(list(PORTES.items()), "porte_codigo string, porte string")

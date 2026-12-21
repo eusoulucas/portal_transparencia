@@ -5,6 +5,7 @@ registra quando cada sanção entrou e saiu (__START_AT / __END_AT, com a data d
 Só pessoas jurídicas: sanções a pessoas físicas não servem ao produto (LGPD, minimização).
 """
 
+from comum.catalogo import silver
 from comum.fontes import landing, ler_jsonl_lote, proximo_snapshot
 from comum.texto import campo, data_br, decimal_br, documento, limpo
 from pyspark import pipelines as dp
@@ -49,11 +50,11 @@ for _conjunto, _descricao in (
     ("cnep", "Cadastro Nacional de Empresas Punidas (CNEP, Lei Anticorrupção)"),
 ):
     dp.create_streaming_table(
-        name=f"silver_cgu_{_conjunto}",
+        name=silver(f"cgu_{_conjunto}"),
         comment=f"{_descricao}, só pessoas jurídicas, com histórico de entrada e saída das sanções (SCD tipo 2).",
     )
     dp.create_auto_cdc_from_snapshot_flow(
-        target=f"silver_cgu_{_conjunto}",
+        target=silver(f"cgu_{_conjunto}"),
         source=proximo_snapshot("cgu", _conjunto, _leitor(_conjunto)),
         keys=["codigo_sancao"],
         stored_as_scd_type=2,

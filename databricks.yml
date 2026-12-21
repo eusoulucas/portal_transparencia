@@ -22,10 +22,9 @@ artifacts:
 
 variables:
   catalog:
-    description: Catálogo do Unity Catalog onde ficam schema, volume e tabelas.
-    default: workspace
-  schema:
-    description: Schema do projeto (em dev o bundle acrescenta o prefixo dev_<usuário>_).
+    description: >-
+      Catálogo da ferramenta no Unity Catalog (schemas bronze, silver e gold, volume e tabelas).
+      Criado uma vez antes do primeiro deploy: scripts/criar_catalogos.sql.
     default: radar
   email_alertas:
     description: Quem recebe os alertas de falha do job e do pipeline.
@@ -33,10 +32,24 @@ variables:
 
 targets:
   dev:
-    mode: development
+    # Sem `mode: development`: esse modo acrescenta dev_<usuário>_ ao nome dos schemas, e aqui o
+    # catálogo radar_dev já separa dev de prod (schemas bronze, silver e gold nos dois).
+    # As proteções do modo de desenvolvimento vêm dos presets abaixo.
     default: true
     workspace:
       host: https://dbc-60594e3b-4b40.cloud.databricks.com
+    variables:
+      catalog: radar_dev
+    presets:
+      trigger_pause_status: PAUSED  # agenda pausada: em dev, roda-se à mão
+      pipelines_development: true
+    resources:
+      jobs:
+        radar_diario:
+          name: "[dev] radar_diario"
+      pipelines:
+        radar_pipeline:
+          name: "[dev] radar_pipeline"
 
   prod:
     mode: production

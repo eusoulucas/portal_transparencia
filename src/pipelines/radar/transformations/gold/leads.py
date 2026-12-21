@@ -8,6 +8,7 @@ LGPD: e-mail e telefone de MEI e de empresário individual são dados da pessoa 
 nas listas (contato_pessoa_fisica = true).
 """
 
+from comum.catalogo import PROPRIEDADES_TABELA, esquema, gold
 from comum.dominios import coluna_fornecimento
 from comum.texto import formato_reais
 from pyspark import pipelines as dp
@@ -21,7 +22,9 @@ def _contato(coluna: str):
 
 
 @dp.materialized_view(
-    name="gold_leads_garantia_credito",
+    name=gold("leads_garantia_credito"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("leads_garantia_credito"),
     comment="Empresas que assinaram contratos públicos de fornecimento nos últimos 30 dias (≥ R$ 50 mil): vão "
     "executar e faturar contra o governo — demanda por capital de giro, antecipação de recebíveis e "
     "seguro-garantia (aditivos e próximas licitações). Sem empresas impedidas de contratar. Score 0-100.",
@@ -29,13 +32,13 @@ def _contato(coluna: str):
 )
 def gold_leads_garantia_credito():
     hoje = F.current_date()
-    contratos = spark.read.table("gold_contratos").where(
+    contratos = spark.read.table(gold("contratos")).where(
         F.col("fornecedor_cnpj").isNotNull()
         & (F.col("data_assinatura") >= F.date_sub(hoje, 30))
         & (F.col("valor_global") >= 50_000)
         & coluna_fornecimento(F.col("tipo_contrato_id"))
     )
-    impedidas = spark.read.table("gold_sancoes_vigentes").where(F.col("impede_contratar")).select("cnpj").distinct()
+    impedidas = spark.read.table(gold("sancoes_vigentes")).where(F.col("impede_contratar")).select("cnpj").distinct()
     por_empresa = (
         contratos.groupBy(F.col("fornecedor_cnpj").alias("cnpj"))
         .agg(
@@ -65,7 +68,7 @@ def gold_leads_garantia_credito():
         )
         .join(impedidas, "cnpj", "left_anti")
     )
-    empresas = spark.read.table("gold_empresas").select(
+    empresas = spark.read.table(gold("empresas")).select(
         "cnpj",
         "razao_social",
         "nome_fantasia",
@@ -146,7 +149,9 @@ def gold_leads_garantia_credito():
 
 
 @dp.materialized_view(
-    name="gold_leads_novas_empresas",
+    name=gold("leads_novas_empresas"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("leads_novas_empresas"),
     comment="Matrizes abertas nos últimos 90 dias: demanda imediata por contabilidade, conta PJ, maquininha, "
     "software de gestão, certificado digital e seguros. Contatos de MEI e empresário individual omitidos.",
     cluster_by=["uf", "cnae_divisao"],
@@ -154,7 +159,7 @@ def gold_leads_garantia_credito():
 def gold_leads_novas_empresas():
     hoje = F.current_date()
     return (
-        spark.read.table("gold_empresas")
+        spark.read.table(gold("empresas"))
         .where(F.col("matriz") & (F.col("data_inicio_atividade") >= F.date_sub(hoje, 90)))
         .select(
             "cnpj",

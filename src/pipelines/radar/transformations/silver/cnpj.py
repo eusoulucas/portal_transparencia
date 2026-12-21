@@ -7,6 +7,7 @@ Cada mês é um retrato completo; o Auto CDC FROM SNAPSHOT compara meses consecu
 Num dia sem mês novo, nada é reprocessado.
 """
 
+from comum.catalogo import silver
 from comum.fontes import ler_csv_receita, proximo_snapshot
 from comum.texto import data_aaaammdd, decimal_br, limpo
 from pyspark import pipelines as dp
@@ -167,12 +168,12 @@ def _ler_dominio(tabela: str):
 
 
 dp.create_streaming_table(
-    name="silver_cnpj_estabelecimentos",
+    name=silver("cnpj_estabelecimentos"),
     comment="Estabelecimentos (matriz e filiais) da Receita Federal. SCD tipo 2: situação cadastral, CNAE principal, "
     "UF e município geram nova versão; filtre __END_AT IS NULL para o retrato atual.",
 )
 dp.create_auto_cdc_from_snapshot_flow(
-    target="silver_cnpj_estabelecimentos",
+    target=silver("cnpj_estabelecimentos"),
     source=proximo_snapshot("cnpj", "mensal", ler_estabelecimentos),
     keys=["cnpj"],
     stored_as_scd_type=2,
@@ -180,30 +181,30 @@ dp.create_auto_cdc_from_snapshot_flow(
 )
 
 dp.create_streaming_table(
-    name="silver_cnpj_empresas",
+    name=silver("cnpj_empresas"),
     comment="Empresas (CNPJ básico): razão social, natureza jurídica, capital social e porte.",
 )
 dp.create_auto_cdc_from_snapshot_flow(
-    target="silver_cnpj_empresas",
+    target=silver("cnpj_empresas"),
     source=proximo_snapshot("cnpj", "mensal", ler_empresas),
     keys=["cnpj_basico"],
     stored_as_scd_type=1,
 )
 
 dp.create_streaming_table(
-    name="silver_cnpj_simples", comment="Opção pelo Simples Nacional e pelo MEI, com datas de entrada e exclusão."
+    name=silver("cnpj_simples"), comment="Opção pelo Simples Nacional e pelo MEI, com datas de entrada e exclusão."
 )
 dp.create_auto_cdc_from_snapshot_flow(
-    target="silver_cnpj_simples",
+    target=silver("cnpj_simples"),
     source=proximo_snapshot("cnpj", "mensal", ler_simples),
     keys=["cnpj_basico"],
     stored_as_scd_type=1,
 )
 
 for _tabela, _descricao in DOMINIOS.items():
-    dp.create_streaming_table(name=f"silver_cnpj_{_tabela}", comment=f"{_descricao} (tabela de domínio da Receita).")
+    dp.create_streaming_table(name=silver(f"cnpj_{_tabela}"), comment=f"{_descricao} (tabela de domínio da Receita).")
     dp.create_auto_cdc_from_snapshot_flow(
-        target=f"silver_cnpj_{_tabela}",
+        target=silver(f"cnpj_{_tabela}"),
         source=proximo_snapshot("cnpj", "mensal", _ler_dominio(_tabela)),
         keys=["codigo"],
         stored_as_scd_type=1,

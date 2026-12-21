@@ -3,6 +3,7 @@
 Datas e horas ficam como TIMESTAMP_NTZ no horário de Brasília, como publicadas pelo órgão.
 """
 
+from comum.catalogo import PROPRIEDADES_TABELA, bronze, silver
 from comum.segmentos import coluna_segmento_principal, coluna_segmentos
 from comum.texto import campo, limpo, normalizar
 from pyspark import pipelines as dp
@@ -21,7 +22,7 @@ from pyspark.sql import functions as F
     }
 )
 def pncp_contratacoes_tipadas():
-    df = spark.readStream.table("bronze_pncp_contratacoes").select(
+    df = spark.readStream.table(bronze("pncp_contratacoes")).select(
         campo("numeroControlePNCP").alias("numero_controle_pncp"),
         campo("orgaoEntidade.cnpj").alias("orgao_cnpj"),
         limpo(campo("orgaoEntidade.razaoSocial")).alias("orgao_nome"),
@@ -84,13 +85,14 @@ def pncp_contratacoes_tipadas():
 
 
 dp.create_streaming_table(
-    name="silver_pncp_contratacoes",
+    name=silver("pncp_contratacoes"),
+    table_properties=PROPRIEDADES_TABELA,
     comment="Contratações públicas (Lei 14.133) de todas as esferas, na versão mais recente publicada no PNCP, "
     "com segmento de mercado inferido do objeto.",
 )
 
 dp.create_auto_cdc_flow(
-    target="silver_pncp_contratacoes",
+    target=silver("pncp_contratacoes"),
     source="pncp_contratacoes_tipadas",
     keys=["numero_controle_pncp"],
     sequence_by="_sequencia",

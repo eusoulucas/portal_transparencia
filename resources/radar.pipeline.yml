@@ -4,8 +4,9 @@ resources:
   pipelines:
     radar_pipeline:
       name: radar_pipeline
+      # Cada tabela declara o schema da sua camada (comum/catalogo.py); o padrão é a silver.
       catalog: ${var.catalog}
-      schema: ${resources.schemas.radar.name}
+      schema: ${resources.schemas.silver.name}
       serverless: true
       continuous: false
       channel: CURRENT
@@ -15,7 +16,11 @@ resources:
         - glob:
             include: ../src/pipelines/radar/transformations/**
       configuration:
-        radar.landing: /Volumes/${var.catalog}/${resources.schemas.radar.name}/${resources.volumes.landing.name}
+        radar.landing: /Volumes/${var.catalog}/${resources.schemas.bronze.name}/${resources.volumes.landing.name}
+        radar.catalogo: ${var.catalog}
+        radar.schema_bronze: ${resources.schemas.bronze.name}
+        radar.schema_silver: ${resources.schemas.silver.name}
+        radar.schema_gold: ${resources.schemas.gold.name}
         # current_date()/current_timestamp() no horário de Brasília (prazos de licitação, vigências).
         spark.sql.session.timeZone: America/Sao_Paulo
       notifications:

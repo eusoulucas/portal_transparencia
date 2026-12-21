@@ -19,11 +19,11 @@ reduzidos ao mínimo necessário (princípio da necessidade, art. 6º, III).
 ## O que exige cuidado
 
 **MEI e empresário individual.** A razão social leva o nome do titular e, nos cadastros antigos, também o
-CPF. E-mail e telefone são da pessoa. Na `gold_empresas`:
+CPF. E-mail e telefone são da pessoa. Na `gold.empresas`:
 
 - o CPF é removido da razão social;
 - `contato_pessoa_fisica = true` marca esses cadastros (e também os de natureza jurídica desconhecida);
-- as listas de leads (`gold_leads_*`) não trazem e-mail nem telefone quando `contato_pessoa_fisica = true`.
+- as listas de leads (`gold.leads_*`) não trazem e-mail nem telefone quando `contato_pessoa_fisica = true`.
 
 **Contato de empresas em prospecção B2B.** A base legal costuma ser o legítimo interesse (art. 7º, IX, e
 art. 10). Ele exige finalidade legítima numa situação concreta, só os dados estritamente necessários,

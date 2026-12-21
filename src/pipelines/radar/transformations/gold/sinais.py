@@ -2,11 +2,12 @@
 
 Uma linha por evento (empresa × tipo × data), com título e detalhe em português e a fonte para
 conferência. É o produto DaaS: cada cliente assina os tipos que interessam ao seu negócio e
-recebe só os eventos novos (id_sinal ainda não entregue). gold_tipos_de_sinal descreve cada tipo.
+recebe só os eventos novos (id_sinal ainda não entregue). gold.tipos_de_sinal descreve cada tipo.
 """
 
 from functools import reduce
 
+from comum.catalogo import PROPRIEDADES_TABELA, esquema, gold, silver
 from comum.texto import formato_reais
 from pyspark import pipelines as dp
 from pyspark.sql import DataFrame
@@ -67,7 +68,7 @@ def _sinal(df: DataFrame, tipo: str, *, data, titulo, detalhe, fonte: str, refer
 
 def _contratos(hoje):
     contratos = (
-        spark.read.table("gold_contratos")
+        spark.read.table(gold("contratos"))
         .where(F.col("fornecedor_cnpj").isNotNull())
         .withColumnRenamed("fornecedor_cnpj", "cnpj")
     )
@@ -127,7 +128,7 @@ def _despesas(hoje, tabela: str, tipo: str, antes: str, depois: str):
 
 def _sancoes():
     return _sinal(
-        spark.read.table("gold_sancoes_vigentes"),
+        spark.read.table(gold("sancoes_vigentes")),
         "SANCAO_VIGENTE",
         data=F.coalesce(F.col("data_inicio_sancao"), F.col("data_publicacao")),
         valor=F.col("valor_multa"),
@@ -139,7 +140,7 @@ def _sancoes():
 
 
 def _receita(hoje):
-    empresas = spark.read.table("gold_empresas")
+    empresas = spark.read.table(gold("empresas"))
     abertas = _sinal(
         empresas.where(F.col("matriz") & (F.col("data_inicio_atividade") >= F.date_sub(hoje, 90))),
         "EMPRESA_ABERTA",
@@ -157,7 +158,7 @@ def _receita(hoje):
         fonte="Receita Federal",
         referencia=F.col("cnpj"),
     )
-    simples = spark.read.table("silver_cnpj_simples").join(
+    simples = spark.read.table(silver("cnpj_simples")).join(
         empresas.where(F.col("matriz")).select("cnpj", "cnpj_basico"), "cnpj_basico"
     )
     excluidas = _sinal(
@@ -182,8 +183,10 @@ def _receita(hoje):
 
 
 @dp.materialized_view(
-    name="gold_tipos_de_sinal",
-    comment="Catálogo dos tipos de sinal de gold_sinais: o que cada um significa e quem costuma comprá-lo.",
+    name=gold("tipos_de_sinal"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("tipos_de_sinal"),
+    comment="Catálogo dos tipos de sinal de gold.sinais: o que cada um significa e quem costuma comprá-lo.",
 )
 def gold_tipos_de_sinal():
     linhas = [(tipo, descricao, compradores) for tipo, (descricao, compradores) in TIPOS_DE_SINAL.items()]
@@ -191,10 +194,12 @@ def gold_tipos_de_sinal():
 
 
 @dp.materialized_view(
-    name="gold_sinais",
+    name=gold("sinais"),
+    table_properties=PROPRIEDADES_TABELA,
+    schema=esquema("sinais"),
     comment="Feed de sinais por empresa (CNPJ): contratos assinados e a vencer, pagamentos e empenhos federais, "
     "sanções, empresas abertas e mudanças de regime (Simples/MEI). id_sinal identifica cada evento para "
-    "entrega incremental. Tipos descritos em gold_tipos_de_sinal.",
+    "entrega incremental. Tipos descritos em gold.tipos_de_sinal.",
     cluster_by=["data_sinal", "tipo_sinal"],
 )
 @dp.expect_or_drop("tem_cnpj", "cnpj IS NOT NULL")
@@ -203,10 +208,10 @@ def gold_sinais():
     hoje = F.current_date()
     partes = [
         *_contratos(hoje),
-        _despesas(hoje, "silver_cgu_pagamentos", "PAGAMENTO_FEDERAL", "Recebeu", "do governo federal"),
+        _despesas(hoje, silver("cgu_pagamentos"), "PAGAMENTO_FEDERAL", "Recebeu", "do governo federal"),
         _despesas(
             hoje,
-            "silver_cgu_empenhos",
+            silver("cgu_empenhos"),
             "EMPENHO_FEDERAL",
             "Governo federal empenhou",
             "a favor da empresa (pagamento a caminho)",
@@ -214,7 +219,7 @@ def gold_sinais():
         _sancoes(),
         *_receita(hoje),
     ]
-    empresas = spark.read.table("gold_empresas").select(
+    empresas = spark.read.table(gold("empresas")).select(
         "cnpj", "razao_social", "porte", "cnae_principal", "uf", "municipio"
     )
     return (

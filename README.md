@@ -11,14 +11,14 @@ LGPD: [docs/lgpd.md](docs/lgpd.md)
 
 | Tabela | O que é | Para quem |
 |---|---|---|
-| `gold_oportunidades` | Licitações com propostas abertas agora, de todas as esferas, com prazo, valor e segmento | Empresas que vendem ao governo (SaaS B2G) |
-| `gold_leads_contratos_a_vencer` | Contratos que vencem em até 180 dias: o órgão vai recontratar | Concorrentes, consultorias de licitação |
-| `gold_fornecedores_governo` | Perfil de cada fornecedor: contratos, órgãos clientes, pagamentos federais, sanções | Inteligência competitiva, prospecção |
-| `gold_leads_garantia_credito` | Quem acabou de assinar contrato público, com score de 0 a 100 e os motivos | Bancos, fintechs, seguradoras |
-| `gold_leads_novas_empresas` | Empresas abertas nos últimos 90 dias | Contabilidades, bancos, software de gestão |
-| `gold_sinais` | Feed de eventos por CNPJ (contrato assinado, pagamento, empenho, sanção, abertura, saída do Simples/MEI) | DaaS: assinatura de sinais |
-| `gold_mercado_publico_mensal`, `gold_afinidade_cnae_segmento` | Tamanho do mercado público e perfil de quem vende em cada segmento | Planejamento comercial |
-| `gold_empresas`, `gold_contratos`, `gold_sancoes_vigentes` | Dimensões que alimentam as demais | Todas |
+| `gold.oportunidades` | Licitações com propostas abertas agora, de todas as esferas, com prazo, valor e segmento | Empresas que vendem ao governo (SaaS B2G) |
+| `gold.leads_contratos_a_vencer` | Contratos que vencem em até 180 dias: o órgão vai recontratar | Concorrentes, consultorias de licitação |
+| `gold.fornecedores_governo` | Perfil de cada fornecedor: contratos, órgãos clientes, pagamentos federais, sanções | Inteligência competitiva, prospecção |
+| `gold.leads_garantia_credito` | Quem acabou de assinar contrato público, com score de 0 a 100 e os motivos | Bancos, fintechs, seguradoras |
+| `gold.leads_novas_empresas` | Empresas abertas nos últimos 90 dias | Contabilidades, bancos, software de gestão |
+| `gold.sinais` | Feed de eventos por CNPJ (contrato assinado, pagamento, empenho, sanção, abertura, saída do Simples/MEI) | DaaS: assinatura de sinais |
+| `gold.mercado_publico_mensal`, `gold.afinidade_cnae_segmento` | Tamanho do mercado público e perfil de quem vende em cada segmento | Planejamento comercial |
+| `gold.empresas`, `gold.contratos`, `gold.sancoes_vigentes` | Dimensões que alimentam as demais | Todas |
 
 ## Arquitetura
 
@@ -29,9 +29,9 @@ flowchart LR
     CGU["CGU<br/>despesas e sanções"]
     RFB["Receita Federal<br/>CNPJ"]
   end
-  subgraph DBX["Databricks"]
-    JOB["Job radar_diario<br/>ingestão em Python"] --> VOL[("Volume landing")]
-    VOL --> BR["bronze_*"] --> SI["silver_*"] --> GO["gold_*"]
+  subgraph DBX["Databricks · catálogo radar"]
+    JOB["Job radar_diario<br/>ingestão em Python"] --> VOL[("Volume bronze.landing")]
+    VOL --> BR["schema bronze"] --> SI["schema silver"] --> GO["schema gold"]
   end
   PNCP --> JOB
   CGU --> JOB
@@ -40,6 +40,9 @@ flowchart LR
   GO --> DAAS["DaaS<br/>Delta Sharing"]
 ```
 
+- **Organização no Unity Catalog:** um catálogo por ferramenta (`radar`; em dev, `radar_dev`) e um schema por
+  camada: `bronze`, `silver` e `gold`. As tabelas não repetem a camada no nome (`radar.gold.oportunidades`).
+  Toda tabela e toda coluna da gold tem comentário no catálogo (`src/pipelines/radar/comum/catalogo.py`).
 - **Ingestão** (`src/radar`, pacote Python instalado nas tarefas do job): baixa as fontes com novas tentativas
   e retomada de download, e grava no volume `landing` um arquivo de controle por lote concluído.
 - **Pipeline** (`src/pipelines/radar`, Lakeflow Spark Declarative Pipelines, serverless):
@@ -57,10 +60,12 @@ deploy da extensão Databricks do VS Code). Um commit ou push no GitHub sozinho 
 
 | | Dev (padrão) | Produção |
 |---|---|---|
-| Job | `[dev <seu usuário>] radar_diario` | `radar_diario` |
-| Pipeline | `[dev <seu usuário>] radar_pipeline` | `radar_pipeline` |
-| Tabelas | `workspace.dev_<seu usuário>_radar` | `workspace.radar` |
-| Arquivos | `/Users/<você>/.bundle/radar/dev/files` | `/Users/<você>/.bundle/radar/prod/files` |
+| Catálogo | `radar_dev` | `radar` |
+| Tabelas | `radar_dev.bronze`, `radar_dev.silver`, `radar_dev.gold` | `radar.bronze`, `radar.silver`, `radar.gold` |
+| Arquivos baixados | `/Volumes/radar_dev/bronze/landing` | `/Volumes/radar/bronze/landing` |
+| Job | `[dev] radar_diario` | `radar_diario` |
+| Pipeline | `[dev] radar_pipeline` | `radar_pipeline` |
+| Código | `/Users/<você>/.bundle/radar/dev/files` | `/Users/<você>/.bundle/radar/prod/files` |
 
 Em dev o agendamento fica pausado: rode o job manualmente.
 
@@ -68,6 +73,10 @@ Em dev o agendamento fica pausado: rode o job manualmente.
 
 Pré-requisitos: [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install) autenticada no workspace
 e [uv](https://docs.astral.sh/uv/) (gera o wheel no deploy).
+
+Antes do primeiro deploy, crie os catálogos uma vez ([`scripts/criar_catalogos.sql`](scripts/criar_catalogos.sql)):
+nesta conta o Unity Catalog só cria catálogo no armazenamento padrão por SQL ou pela interface, não pela API que o
+bundle usa. O bundle cria o resto (schemas, volume, pipeline e job).
 
 ```bash
 databricks bundle validate --strict      # confere a configuração
@@ -96,9 +105,10 @@ uv run ruff check src tests && uv run ruff format src tests
 
 ```
 databricks.yml                 bundle: alvos dev e prod, artefato wheel
-resources/                     job, pipeline, schema e volume
+resources/                     job, pipeline, schemas (bronze, silver, gold) e volume
+scripts/criar_catalogos.sql    catálogos radar e radar_dev (uma vez, antes do primeiro deploy)
 src/radar/                     ingestão: pncp.py, cgu.py, receita.py, http.py, tarefas.py
-src/pipelines/radar/comum/     funções compartilhadas pelo pipeline (leitura, limpeza, segmentos)
+src/pipelines/radar/comum/     funções do pipeline: nomes e documentação das tabelas (catalogo.py), leitura, limpeza, segmentos
 src/pipelines/radar/transformations/{bronze,silver,gold}/
 tests/                         pytest
 ```
@@ -111,7 +121,8 @@ tests/                         pytest
 
 Os dois ficam desligados para o Databricks até você configurar o repositório:
 
-1. Crie um service principal no workspace com OAuth (client ID e secret) e dê a ele permissão no catálogo.
+1. Crie o catálogo `radar` ([`scripts/criar_catalogos.sql`](scripts/criar_catalogos.sql)) e um service principal
+   no workspace com OAuth (client ID e secret), com permissão de uso e criação de schemas nesse catálogo.
 2. Em *Settings › Secrets and variables › Actions*, crie os secrets `DATABRICKS_CLIENT_ID` e
    `DATABRICKS_CLIENT_SECRET` e as variáveis `DATABRICKS_ENABLED=true` e `EMAIL_ALERTAS`.
 3. Opcional: crie o environment `producao` com aprovação obrigatória.

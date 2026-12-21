@@ -1,0 +1,28 @@
+# Um schema por camada (medalhão). prevent_destroy: um `bundle destroy` não apaga as tabelas
+# (para apagar de propósito, remova esta proteção antes).
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: bronze
+      lifecycle:
+        prevent_destroy: true
+      comment: >-
+        Bronze: dados como chegam das fontes (registro bruto em VARIANT) e o volume landing com os
+        arquivos baixados. Uso interno do pipeline.
+    silver:
+      catalog_name: ${var.catalog}
+      name: silver
+      lifecycle:
+        prevent_destroy: true
+      comment: >-
+        Silver: dados limpos e tipados, um registro por entidade (contrato, contratação, empresa,
+        sanção, despesa), com histórico (SCD tipo 2) onde importa.
+    gold:
+      catalog_name: ${var.catalog}
+      name: gold
+      lifecycle:
+        prevent_destroy: true
+      comment: >-
+        Gold: produtos de dados prontos para consumo (oportunidades, listas de leads, feed de sinais e
+        mercado público), com cada coluna documentada.

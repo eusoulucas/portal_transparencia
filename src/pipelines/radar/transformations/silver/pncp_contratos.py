@@ -4,6 +4,7 @@ LGPD: quando o fornecedor é pessoa física, não guardamos CPF nem nome (não s
 para os playbooks e o uso comercial não é a finalidade original da publicação).
 """
 
+from comum.catalogo import PROPRIEDADES_TABELA, bronze, silver
 from comum.segmentos import coluna_segmento_principal, coluna_segmentos
 from comum.texto import campo, documento, limpo, normalizar
 from pyspark import pipelines as dp
@@ -23,7 +24,7 @@ from pyspark.sql import functions as F
 def pncp_contratos_tipados():
     tipo_pessoa = campo("tipoPessoa")
     tipo_subcontratada = campo("tipoPessoaSubContratada")
-    df = spark.readStream.table("bronze_pncp_contratos").select(
+    df = spark.readStream.table(bronze("pncp_contratos")).select(
         campo("numeroControlePNCP").alias("numero_controle_pncp"),
         campo("numeroControlePncpCompra").alias("numero_controle_compra"),
         campo("numeroControlePncpAta").alias("numero_controle_ata"),
@@ -88,13 +89,14 @@ def pncp_contratos_tipados():
 
 
 dp.create_streaming_table(
-    name="silver_pncp_contratos",
+    name=silver("pncp_contratos"),
+    table_properties=PROPRIEDADES_TABELA,
     comment="Contratos públicos publicados no PNCP (todas as esferas), versão mais recente, com fornecedor PJ "
     "identificado pelo CNPJ e segmento de mercado inferido do objeto.",
 )
 
 dp.create_auto_cdc_flow(
-    target="silver_pncp_contratos",
+    target=silver("pncp_contratos"),
     source="pncp_contratos_tipados",
     keys=["numero_controle_pncp"],
     sequence_by="_sequencia",

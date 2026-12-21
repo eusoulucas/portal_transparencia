@@ -4,7 +4,7 @@ resources:
   volumes:
     landing:
       catalog_name: ${var.catalog}
-      schema_name: ${resources.schemas.radar.name}
+      schema_name: ${resources.schemas.bronze.name}
       name: landing
       volume_type: MANAGED
       lifecycle:
